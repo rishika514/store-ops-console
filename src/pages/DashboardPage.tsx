@@ -18,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useAuth } from '../context/AuthContext';
+import { getDashboardData } from '../data/mockStore';
 import type { DashboardResponse } from '../types';
 import { getActivityBadge } from '../utils/media';
 
@@ -37,27 +37,21 @@ function formatRelativeTime(iso: string): string {
 }
 
 export function DashboardPage() {
-  const { authFetch } = useAuth();
-  const [data, setData] = useState<DashboardResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [data, setData] = useState<DashboardResponse | null>(() => getDashboardData());
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await authFetch('/api/dashboard');
-      if (!res.ok) {
-        throw new Error('Could not load dashboard metrics.');
-      }
-      const payload = (await res.json()) as DashboardResponse;
-      setData(payload);
+      setData(getDashboardData());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch dashboard.');
+      setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
     } finally {
       setIsLoading(false);
     }
-  }, [authFetch]);
+  }, []);
 
   useEffect(() => {
     void loadDashboard();

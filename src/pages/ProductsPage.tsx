@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package, Search, X } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { getProducts } from '../data/mockStore';
 import type { ProductRecord } from '../types';
 import { getCategoryBadgeClass, getProductImage } from '../utils/media';
 
@@ -44,9 +44,8 @@ function ProductThumb({
 }
 
 export function ProductsPage() {
-  const { authFetch } = useAuth();
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [products, setProducts] = useState<ProductRecord[]>(() => getProducts());
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -57,18 +56,13 @@ export function ProductsPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await authFetch('/api/products');
-      if (!res.ok) {
-        throw new Error('Could not load product catalog.');
-      }
-      const data = (await res.json()) as ProductRecord[];
-      setProducts(data);
+      setProducts(getProducts());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch products.');
+      setError(err instanceof Error ? err.message : 'Unable to load products.');
     } finally {
       setIsLoading(false);
     }
-  }, [authFetch]);
+  }, []);
 
   useEffect(() => {
     void loadProducts();

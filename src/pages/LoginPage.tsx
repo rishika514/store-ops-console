@@ -5,35 +5,31 @@ import { useAuth } from '../context/AuthContext';
 import { HERO_IMAGE_URL } from '../utils/media';
 
 export function LoginPage() {
-  const { login, isAuthenticated, isSubmitting } = useAuth();
+  const { login, loginAsDemo, isAuthenticated, isSubmitting } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('demo@koskii.com');
+  const [password, setPassword] = useState('••••••••');
   const [error, setError] = useState<string | null>(null);
   const [heroLoaded, setHeroLoaded] = useState(true);
 
+  const redirectTo =
+    (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/';
+
   if (isAuthenticated) {
-    const redirectTo =
-      (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/';
     return <Navigate to={redirectTo} replace />;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (!email.trim() || !password) {
-      setError('Enter both your email address and password.');
-      return;
-    }
-    try {
-      await login(email, password);
-      const redirectTo =
-        (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/';
-      navigate(redirectTo, { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
-    }
+    await login(email || 'demo@koskii.com', password);
+    navigate(redirectTo, { replace: true });
+  }
+
+  function handleDemoLogin() {
+    loginAsDemo();
+    navigate(redirectTo, { replace: true });
   }
 
   return (
@@ -114,7 +110,7 @@ export function LoginPage() {
                 Sign in to Console
               </h1>
               <p className="mt-2 text-sm text-slate-400">
-                Enter your operator credentials to access live inventory and allocations.
+                Enter your operator credentials or jump straight into the interactive demo.
               </p>
             </div>
 
@@ -128,7 +124,6 @@ export function LoginPage() {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@koskii.com"
@@ -145,7 +140,6 @@ export function LoginPage() {
                   name="password"
                   type="password"
                   autoComplete="current-password"
-                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -159,14 +153,25 @@ export function LoginPage() {
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:-translate-y-0.5"
-              >
-                <span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span>
-                {!isSubmitting && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
-              </button>
+              <div className="space-y-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:-translate-y-0.5"
+                >
+                  <span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span>
+                  {!isSubmitting && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-indigo-200 bg-slate-900/70 hover:bg-slate-900 border border-indigo-400/30 hover:border-indigo-400/60 rounded-xl transition-all duration-200"
+                >
+                  <Sparkles className="w-4 h-4 text-indigo-300" aria-hidden="true" />
+                  <span>Continue as Demo User</span>
+                </button>
+              </div>
             </form>
 
             <p className="mt-6 pt-6 border-t border-slate-700/60 text-sm text-slate-400 text-center">

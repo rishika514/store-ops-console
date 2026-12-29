@@ -6,7 +6,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AuthUser, TokenResponse } from '../types';
+import type { AuthUser } from '../types';
+
+const DEMO_SESSION_KEY = 'koskii_demo_session_v1';
+
+interface StoredSession {
+  token: string;
+  user: AuthUser;
+}
 
 interface AuthContextValue {
   accessToken: string | null;
@@ -15,149 +22,126 @@ interface AuthContextValue {
   isSubmitting: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
+  loginAsDemo: () => void;
   logout: () => Promise<void>;
   authFetch: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
+function createDemoUser(username?: string, email?: string): AuthUser {
+  const cleanEmail = (email || 'demo@koskii.com').trim() || 'demo@koskii.com';
+  const cleanUsername =
+    (username || cleanEmail.split('@')[0] || 'demo_operator').trim() || 'demo_operator';
+  return {
+    id: 'demo-user-1',
+    username: cleanUsername,
+    email: cleanEmail,
+    is_active: true,
+    is_verified: true,
+    roles: ['operator'],
+  };
+}
+
+function loadStoredSession(): StoredSession | null {
   try {
-    const data = await response.json();
-    if (typeof data?.detail === 'string') {
-      return data.detail;
+    const raw = window.localStorage.getItem(DEMO_SESSION_KEY);
+    if (!raw) {
+      return null;
     }
-    if (Array.isArray(data?.detail) && data.detail[0]?.msg) {
-      return String(data.detail[0].msg);
-    }
-    if (typeof data?.message === 'string') {
-      return data.message;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (parsed?.token && parsed?.user?.email) {
+      return parsed;
     }
   } catch {
-    // Ignore JSON parsing errors and fall back.
+    // Ignore storage read errors.
   }
-  return fallback;
+  return null;
+}
+
+function saveStoredSession(session: StoredSession | null): void {
+  try {
+    if (session) {
+      window.localStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(session));
+    } else {
+      window.localStorage.removeItem(DEMO_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage write errors.
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // JWT tokens live strictly in React memory state — never localStorage or sessionStorage.
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(() => loadStoredSession());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const loadCurrentUser = useCallback(async (token: string): Promise<AuthUser> => {
-    const meRes = await fetch('/auth/me', {
-      headers: { Authorization: `Bearer ${token}` },
-      credentials: 'include',
-    });
-    if (!meRes.ok) {
-      throw new Error('Could not load signed-in profile.');
-    }
-    return (await meRes.json()) as AuthUser;
+  const establishDemoSession = useCallback((username?: string, email?: string) => {
+    const next: StoredSession = {
+      token: 'demo-local-session',
+      user: createDemoUser(username, email),
+    };
+    saveStoredSession(next);
+    setSession(next);
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, _password: string) => {
       setIsSubmitting(true);
       try {
-        const res = await fetch('/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            username: email.trim(),
-            password,
-          }),
-        });
-        if (!res.ok) {
-          throw new Error(await parseErrorMessage(res, 'Invalid email or password.'));
-        }
-        const tokens = (await res.json()) as TokenResponse;
-        const profile = await loadCurrentUser(tokens.access_token);
-        setAccessToken(tokens.access_token);
-        setUser(profile);
+        establishDemoSession(undefined, email);
       } finally {
         setIsSubmitting(false);
       }
     },
-    [loadCurrentUser],
+    [establishDemoSession],
   );
 
   const register = useCallback(
-    async (username: string, email: string, password: string) => {
+    async (username: string, email: string, _password: string) => {
       setIsSubmitting(true);
       try {
-        const res = await fetch('/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            username: username.trim(),
-            email: email.trim(),
-            password,
-          }),
-        });
-        if (!res.ok) {
-          throw new Error(await parseErrorMessage(res, 'Could not create account.'));
-        }
-        const tokens = (await res.json()) as TokenResponse;
-        const profile = await loadCurrentUser(tokens.access_token);
-        setAccessToken(tokens.access_token);
-        setUser(profile);
+        establishDemoSession(username, email);
       } finally {
         setIsSubmitting(false);
       }
     },
-    [loadCurrentUser],
+    [establishDemoSession],
   );
 
+  const loginAsDemo = useCallback(() => {
+    establishDemoSession('ananya_ops', 'demo@koskii.com');
+  }, [establishDemoSession]);
+
   const logout = useCallback(async () => {
-    const token = accessToken;
-    setAccessToken(null);
-    setUser(null);
-    try {
-      await fetch('/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-    } catch {
-      // Clear local auth state regardless of network outcome.
-    }
-  }, [accessToken]);
+    saveStoredSession(null);
+    setSession(null);
+  }, []);
 
   const authFetch = useCallback(
     async (input: string, init: RequestInit = {}) => {
+      // Kept for compatibility; all pages read directly from the local mock store.
       const headers = new Headers(init.headers);
-      if (accessToken) {
-        headers.set('Authorization', `Bearer ${accessToken}`);
+      if (session?.token) {
+        headers.set('Authorization', `Bearer ${session.token}`);
       }
-      const response = await fetch(input, {
-        ...init,
-        headers,
-        credentials: 'include',
-      });
-      if (response.status === 401) {
-        setAccessToken(null);
-        setUser(null);
-      }
-      return response;
+      return fetch(input, { ...init, headers });
     },
-    [accessToken],
+    [session?.token],
   );
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      accessToken,
-      user,
-      isAuthenticated: Boolean(accessToken),
+      accessToken: session?.token ?? null,
+      user: session?.user ?? null,
+      isAuthenticated: Boolean(session?.token),
       isSubmitting,
       login,
       register,
+      loginAsDemo,
       logout,
       authFetch,
     }),
-    [accessToken, user, isSubmitting, login, register, logout, authFetch],
+    [session, isSubmitting, login, register, loginAsDemo, logout, authFetch],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

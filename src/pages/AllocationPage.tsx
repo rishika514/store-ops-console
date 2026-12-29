@@ -12,6 +12,11 @@ import {
 } from 'recharts';
 import { ConnectionState } from 'wse-client';
 import { useAuth } from '../context/AuthContext';
+import {
+  computeAllocationPlan,
+  getProducts,
+  runClientAllocation,
+} from '../data/mockStore';
 import { useAllocationSocket } from '../hooks/useAllocationSocket';
 import type { AllocationPlan, ProductRecord } from '../types';
 import { getCategoryBadgeClass, getProductImage } from '../utils/media';
@@ -97,71 +102,44 @@ function SelectedProductThumb({
 }
 
 export function AllocationPage() {
-  const { authFetch } = useAuth();
+  const { user } = useAuth();
   const { connectionHealth, latestPlanEvent, lastEventAt } = useAllocationSocket();
 
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
-  const [plan, setPlan] = useState<AllocationPlan | null>(null);
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [products, setProducts] = useState<ProductRecord[]>(() => getProducts());
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(() => {
+    const seeded = getProducts();
+    return seeded.length > 0 ? seeded[0].id : null;
+  });
+  const [plan, setPlan] = useState<AllocationPlan | null>(() => {
+    const seeded = getProducts();
+    return seeded.length > 0 ? computeAllocationPlan(seeded[0].id) : null;
+  });
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const [isLoadingPlan, setIsLoadingPlan] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
-    setIsLoadingProducts(true);
-    authFetch('/api/products')
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error('Could not load products.');
-        }
-        return res.json() as Promise<ProductRecord[]>;
-      })
-      .then((data) => {
-        if (!active) {
-          return;
-        }
-        setProducts(data);
-        if (data.length > 0) {
-          setSelectedProductId((prev) => prev ?? data[0].id);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Unable to fetch products.');
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoadingProducts(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [authFetch]);
+    const loaded = getProducts();
+    setProducts(loaded);
+    setIsLoadingProducts(false);
+    if (loaded.length > 0) {
+      setSelectedProductId((prev) => prev ?? loaded[0].id);
+    }
+  }, []);
 
-  const loadPlan = useCallback(
-    async (productId: number) => {
-      setIsLoadingPlan(true);
-      setError(null);
-      try {
-        const res = await authFetch(`/api/allocation/plan?product_id=${productId}`);
-        if (!res.ok) {
-          throw new Error('Could not load allocation plan.');
-        }
-        const data = (await res.json()) as AllocationPlan;
-        setPlan(data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to fetch allocation plan.');
-      } finally {
-        setIsLoadingPlan(false);
-      }
-    },
-    [authFetch],
-  );
+  const loadPlan = useCallback(async (productId: number) => {
+    setIsLoadingPlan(true);
+    setError(null);
+    try {
+      setPlan(computeAllocationPlan(productId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to compute allocation plan.');
+    } finally {
+      setIsLoadingPlan(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (selectedProductId !== null) {
@@ -170,7 +148,7 @@ export function AllocationPage() {
     }
   }, [selectedProductId, loadPlan]);
 
-  // Apply real-time WSE allocation updates arriving on topic "allocation".
+  // Apply real-time allocation updates arriving on topic "allocation".
   useEffect(() => {
     if (!latestPlanEvent || selectedProductId === null) {
       return;
@@ -185,7 +163,7 @@ export function AllocationPage() {
         second: '2-digit',
       });
       setLiveNotice(
-        `Live allocation update received for ${latestPlanEvent.product.sku} at ${timestamp}.`,
+        `Live allocation update applied for ${latestPlanEvent.product.sku} at ${timestamp}.`,
       );
     }
   }, [latestPlanEvent, selectedProductId]);
@@ -198,23 +176,16 @@ export function AllocationPage() {
     setError(null);
     setLiveNotice(null);
     try {
-      const res = await authFetch('/api/allocation/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product_id: selectedProductId }),
-      });
-      if (!res.ok) {
-        throw new Error('Allocation run failed.');
-      }
-      const updated = (await res.json()) as AllocationPlan;
+      const updated = runClientAllocation(selectedProductId, user?.username || 'Demo Operator');
       setPlan(updated);
+      setProducts(getProducts());
       const timestamp = new Date(updated.ran_at ?? updated.generated_at).toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
       });
       setLiveNotice(
-        `Allocation broadcast published to topic "allocation" for ${updated.product.sku} at ${timestamp}.`,
+        `Allocation updated on topic "allocation" for ${updated.product.sku} at ${timestamp}.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to run allocation.');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MapPin, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { addStore, getStores } from '../data/mockStore';
 import type { StoreStatus, StoreSummary } from '../types';
 import { getStoreBanner } from '../utils/media';
 
@@ -26,9 +27,9 @@ const STATUS_META: Record<
 };
 
 export function StoresPage() {
-  const { authFetch } = useAuth();
-  const [stores, setStores] = useState<StoreSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useAuth();
+  const [stores, setStores] = useState<StoreSummary[]>(() => getStores());
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
@@ -42,18 +43,13 @@ export function StoresPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await authFetch('/api/stores');
-      if (!res.ok) {
-        throw new Error('Could not load stores.');
-      }
-      const data = (await res.json()) as StoreSummary[];
-      setStores(data);
+      setStores(getStores());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch stores.');
+      setError(err instanceof Error ? err.message : 'Unable to load stores.');
     } finally {
       setIsLoading(false);
     }
-  }, [authFetch]);
+  }, []);
 
   useEffect(() => {
     void loadStores();
@@ -94,19 +90,7 @@ export function StoresPage() {
 
     setIsSaving(true);
     try {
-      const res = await authFetch('/api/stores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          city: city.trim(),
-        }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.detail || 'Failed to add store.');
-      }
-      const created = (await res.json()) as StoreSummary;
+      const created = addStore(name, city, user?.username || 'Demo Operator');
       setStores((prev) => [...prev, created]);
       setPanelOpen(false);
     } catch (err) {

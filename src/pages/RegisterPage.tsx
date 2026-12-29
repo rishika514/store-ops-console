@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { HERO_IMAGE_URL } from '../utils/media';
 
 export function RegisterPage() {
-  const { register, isAuthenticated, isSubmitting } = useAuth();
+  const { register, loginAsDemo, isAuthenticated, isSubmitting } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -21,31 +21,13 @@ export function RegisterPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    await register(username.trim() || 'demo_operator', email.trim() || 'demo@koskii.com', password);
+    navigate('/', { replace: true });
+  }
 
-    const trimmedUsername = username.trim();
-    if (trimmedUsername.length < 3 || !/^[a-zA-Z0-9_-]+$/.test(trimmedUsername)) {
-      setError('Username must be at least 3 characters using letters, numbers, _ or -.');
-      return;
-    }
-    if (!email.trim()) {
-      setError('Enter a valid email address.');
-      return;
-    }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
-    try {
-      await register(trimmedUsername, email, password);
-      navigate('/', { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to register account.');
-    }
+  function handleDemoLogin() {
+    loginAsDemo();
+    navigate('/', { replace: true });
   }
 
   return (
@@ -199,14 +181,25 @@ export function RegisterPage() {
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-11 mt-2 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:-translate-y-0.5"
-              >
-                <span>{isSubmitting ? 'Creating account...' : 'Create account'}</span>
-                {!isSubmitting && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
-              </button>
+              <div className="space-y-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 hover:-translate-y-0.5"
+                >
+                  <span>{isSubmitting ? 'Creating account...' : 'Create account'}</span>
+                  {!isSubmitting && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-indigo-200 bg-slate-900/70 hover:bg-slate-900 border border-indigo-400/30 hover:border-indigo-400/60 rounded-xl transition-all duration-200"
+                >
+                  <Sparkles className="w-4 h-4 text-indigo-300" aria-hidden="true" />
+                  <span>Continue as Demo User</span>
+                </button>
+              </div>
             </form>
 
             <p className="mt-6 pt-6 border-t border-slate-700/60 text-sm text-slate-400 text-center">
