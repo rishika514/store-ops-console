@@ -12,7 +12,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT) || 3000;
 const CONTROL_PLANE_PORT = Number(process.env.CONTROL_PLANE_PORT || 0);
 const RAW_BACKEND_PORT = Number(process.env.BACKEND_PORT || 8100);
 const BACKEND_PORT =
@@ -115,6 +115,11 @@ async function ensureBackendRunning(): Promise<void> {
     },
   );
 
+  backendProcess.on('error', (err) => {
+    console.error('[backend] failed to spawn uvicorn:', err.message);
+    backendProcess = null;
+  });
+
   backendProcess.on('exit', (code, signal) => {
     if (signal !== 'SIGTERM' && signal !== 'SIGINT') {
       console.error(`[backend] uvicorn exited (code=${code}, signal=${signal})`);
@@ -140,16 +145,43 @@ function stopBackend(): void {
 }
 
 async function startServer(): Promise<void> {
-  await ensureBackendRunning();
-
   const app = express();
   app.set('trust proxy', true);
+
+  app.get('/health', (_req, res) => {
+    const req = http.get(`${BACKEND_URL}/health`, { timeout: 1000 }, (upstream) => {
+      if (upstream.statusCode !== 200) {
+        upstream.resume();
+        res.status(200).json({ status: 'ok', service: 'store-ops-console', backend: 'starting' });
+        return;
+      }
+      let body = '';
+      upstream.setEncoding('utf8');
+      upstream.on('data', (chunk) => {
+        body += chunk;
+      });
+      upstream.on('end', () => {
+        try {
+          res.status(200).json(JSON.parse(body));
+        } catch {
+          res.status(200).json({ status: 'ok', service: 'store-ops-console' });
+        }
+      });
+    });
+    req.on('error', () => {
+      res.status(200).json({ status: 'ok', service: 'store-ops-console', backend: 'starting' });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      res.status(200).json({ status: 'ok', service: 'store-ops-console', backend: 'starting' });
+    });
+  });
 
   const apiProxy = createProxyMiddleware({
     target: BACKEND_URL,
     changeOrigin: false,
     xfwd: true,
-    pathFilter: ['/auth', '/api', '/health', '/wse'],
+    pathFilter: ['/auth', '/api', '/wse'],
   });
 
   const wsProxy = createProxyMiddleware({
@@ -185,6 +217,7 @@ async function startServer(): Promise<void> {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`[store-ops] Server listening on http://0.0.0.0:${PORT} (proxying backend -> ${BACKEND_URL})`);
+    void ensureBackendRunning();
   });
 
   const shutdown = () => {
