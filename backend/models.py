@@ -74,6 +74,8 @@ class Product(Base):
     category: Mapped[str] = mapped_column(String(60), nullable=False)
     collection: Mapped[str] = mapped_column(String(60), nullable=False)
     unit_price: Mapped[float] = mapped_column(Float, nullable=False)
+    unit_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    image_url: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

@@ -48,6 +48,8 @@ export interface ProductRecord {
   category: string;
   collection: string;
   unit_price: number;
+  unit_cost?: number;
+  image_url?: string;
   total_on_hand: number;
   total_allocated: number;
   store_stock: ProductStoreStock[];
@@ -64,6 +66,8 @@ export interface AllocationRecord {
   product_name: string;
   category: string;
   unit_price: number;
+  unit_cost?: number;
+  image_url?: string;
   allocated_qty: number;
   on_hand_qty: number;
   reorder_point: number;
@@ -98,6 +102,11 @@ export interface DashboardResponse {
     status: StoreStatus;
   }>;
   recent_activity: ActivityEntry[];
+  sales_trend?: Array<{
+    date: string;
+    units: number;
+    revenue: number;
+  }>;
 }
 
 export interface AllocationPlanItem {
@@ -125,6 +134,8 @@ export interface AllocationPlan {
     category: string;
     collection: string;
     unit_price: number;
+    unit_cost?: number;
+    image_url?: string;
   };
   items: AllocationPlanItem[];
   reason?: string | null;

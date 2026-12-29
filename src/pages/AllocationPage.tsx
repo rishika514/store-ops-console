@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Package, Play, Radio } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -14,22 +14,86 @@ import { ConnectionState } from 'wse-client';
 import { useAuth } from '../context/AuthContext';
 import { useAllocationSocket } from '../hooks/useAllocationSocket';
 import type { AllocationPlan, ProductRecord } from '../types';
+import { getCategoryBadgeClass, getProductImage } from '../utils/media';
 
-function formatConnectionText(state: ConnectionState): string {
+function getConnectionMeta(state: ConnectionState): {
+  label: string;
+  pillClass: string;
+  dotClass: string;
+} {
   switch (state) {
     case ConnectionState.CONNECTED:
-      return 'Live socket connected';
+      return {
+        label: 'Live socket connected',
+        pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        dotClass: 'bg-emerald-400',
+      };
     case ConnectionState.CONNECTING:
-      return 'Connecting socket';
+      return {
+        label: 'Connecting socket',
+        pillClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        dotClass: 'bg-amber-400',
+      };
     case ConnectionState.RECONNECTING:
-      return 'Reconnecting socket';
+      return {
+        label: 'Reconnecting socket',
+        pillClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        dotClass: 'bg-amber-400',
+      };
     case ConnectionState.DEGRADED:
-      return 'Degraded connection';
+      return {
+        label: 'Degraded connection',
+        pillClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        dotClass: 'bg-amber-400',
+      };
     case ConnectionState.ERROR:
-      return 'Socket error';
+      return {
+        label: 'Socket error',
+        pillClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        dotClass: 'bg-rose-400',
+      };
     default:
-      return 'Socket disconnected';
+      return {
+        label: 'Socket disconnected',
+        pillClass: 'bg-slate-700/50 text-slate-300 border-slate-600/60',
+        dotClass: 'bg-slate-400',
+      };
   }
+}
+
+function SelectedProductThumb({
+  src,
+  alt,
+}: {
+  src: string;
+  alt: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (failed) {
+    return (
+      <div
+        className="w-12 h-12 rounded-xl flex items-center justify-center bg-gradient-to-br from-indigo-500/30 via-slate-800 to-slate-900 border border-slate-700/60 text-indigo-300 shrink-0"
+        aria-hidden="true"
+      >
+        <Package className="w-5 h-5" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="w-12 h-12 rounded-xl object-cover border border-slate-700/60 bg-slate-900 shrink-0 shadow-md shadow-slate-950/30"
+    />
+  );
 }
 
 export function AllocationPage() {
@@ -159,6 +223,11 @@ export function AllocationPage() {
     }
   }
 
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) ?? null,
+    [products, selectedProductId],
+  );
+
   const chartData = useMemo(() => {
     if (!plan) {
       return [];
@@ -170,6 +239,8 @@ export function AllocationPage() {
     }));
   }, [plan]);
 
+  const connectionMeta = getConnectionMeta(connectionHealth);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -177,19 +248,28 @@ export function AllocationPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-100">
             Allocation
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            {formatConnectionText(connectionHealth)}
-            <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
-            Topic: allocation
+          <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border ${connectionMeta.pillClass}`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${connectionMeta.dotClass}`}
+                aria-hidden="true"
+              />
+              {connectionMeta.label}
+            </span>
+            <span className="text-slate-500">Topic: allocation</span>
             {lastEventAt && (
-              <>
-                <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
-                <span className="font-mono text-xs tabular-nums">
-                  Last event {new Date(lastEventAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                </span>
-              </>
+              <span className="font-mono tabular-nums text-slate-400">
+                · Last event{' '}
+                {new Date(lastEventAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}
+              </span>
             )}
-          </p>
+          </div>
         </div>
 
         {/* Product Selector + Run Allocation Button */}
@@ -202,7 +282,7 @@ export function AllocationPage() {
             disabled={isLoadingProducts || products.length === 0}
             value={selectedProductId ?? ''}
             onChange={(e) => setSelectedProductId(Number(e.target.value))}
-            className="h-10 px-3.5 pr-8 text-sm bg-slate-800 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 min-w-[260px]"
+            className="h-11 px-3.5 pr-8 text-sm bg-slate-800/80 border border-slate-700/60 rounded-2xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 min-w-[270px] transition-all"
           >
             {products.map((product) => (
               <option key={product.id} value={product.id}>
@@ -215,7 +295,7 @@ export function AllocationPage() {
             type="button"
             disabled={isRunning || selectedProductId === null}
             onClick={() => void handleRunAllocation()}
-            className="h-10 inline-flex items-center justify-center gap-2 px-5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="h-11 inline-flex items-center justify-center gap-2 px-5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-2xl shadow-lg shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 transition-all whitespace-nowrap shrink-0"
           >
             {isRunning ? (
               <>
@@ -235,35 +315,59 @@ export function AllocationPage() {
       {liveNotice && (
         <div
           role="status"
-          className="text-sm text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-xl px-4 py-3"
+          className="flex items-center gap-2.5 text-sm text-indigo-100 bg-indigo-500/12 border border-indigo-500/30 rounded-2xl px-4 py-3"
         >
-          {liveNotice}
+          <Radio className="w-4 h-4 text-indigo-300 shrink-0" aria-hidden="true" />
+          <span>{liveNotice}</span>
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3"
+          className="text-sm text-rose-200 bg-rose-500/10 border border-rose-500/30 rounded-2xl px-4 py-3"
         >
           {error}
         </div>
       )}
 
       {/* Horizontal Recharts BarChart */}
-      <section className="bg-slate-800 border border-slate-700/70 rounded-xl p-6">
-        <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">
-              Suggested Allocation per Store
-            </h2>
-            <p className="mt-1 text-sm text-slate-400">
-              {plan
-                ? plan.total_sales === 0
-                  ? `${plan.product.sku} · ${plan.product.name} · ${plan.reason ?? 'no sales history'}`
-                  : `${plan.product.sku} · ${plan.product.name} · ${plan.total_suggested.toLocaleString()} allocated from ${(plan.total_available_stock ?? 0).toLocaleString()} available stock (${plan.total_sales ?? 0} sales in 28d)`
-                : 'Select a product to inspect replenishment quantities.'}
-            </p>
+      <section className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/60 rounded-2xl p-6 shadow-xl shadow-slate-950/30 transition-colors hover:border-slate-600/70">
+        <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {selectedProduct && (
+              <SelectedProductThumb
+                src={getProductImage(
+                  selectedProduct.category,
+                  selectedProduct.sku,
+                  selectedProduct.image_url,
+                )}
+                alt={selectedProduct.name}
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-100">
+                  Suggested Allocation per Store
+                </h2>
+                {selectedProduct && (
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getCategoryBadgeClass(
+                      selectedProduct.category,
+                    )}`}
+                  >
+                    {selectedProduct.category}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-slate-400 truncate">
+                {plan
+                  ? plan.total_sales === 0
+                    ? `${plan.product.sku} · ${plan.product.name} · ${plan.reason ?? 'no sales history'}`
+                    : `${plan.product.sku} · ${plan.product.name} · ${plan.total_suggested.toLocaleString()} allocated from ${(plan.total_available_stock ?? 0).toLocaleString()} available stock (${plan.total_sales ?? 0} sales in 28d)`
+                  : 'Select a product to inspect replenishment quantities.'}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -295,7 +399,7 @@ export function AllocationPage() {
                   contentStyle={{
                     backgroundColor: '#0F172A',
                     borderColor: '#334155',
-                    borderRadius: '10px',
+                    borderRadius: '12px',
                     color: '#F1F5F9',
                     fontSize: '12px',
                   }}
@@ -307,7 +411,7 @@ export function AllocationPage() {
                   dataKey="suggested"
                   name="Suggested"
                   fill="#6366F1"
-                  radius={[0, 6, 6, 0]}
+                  radius={[0, 8, 8, 0]}
                   barSize={18}
                   isAnimationActive={false}
                 />
@@ -315,7 +419,7 @@ export function AllocationPage() {
                   dataKey="current"
                   name="Current Stock"
                   fill="#64748B"
-                  radius={[0, 6, 6, 0]}
+                  radius={[0, 8, 8, 0]}
                   barSize={18}
                   isAnimationActive={false}
                 />
@@ -334,24 +438,29 @@ export function AllocationPage() {
       </section>
 
       {/* Allocation Table */}
-      <section className="bg-slate-800 border border-slate-700/70 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-700">
+      <section className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/60 rounded-2xl overflow-hidden shadow-xl shadow-slate-950/30">
+        <div className="px-6 py-4 border-b border-slate-700/60 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-100">
             Allocation Breakdown
           </h2>
+          {plan && plan.items.length > 0 && (
+            <span className="font-mono text-xs text-slate-400 tabular-nums">
+              {plan.items.length} stores
+            </span>
+          )}
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-700 text-left text-xs font-medium text-slate-400">
+              <tr className="border-b border-slate-700/60 bg-slate-900/40 text-left text-xs font-medium text-slate-400">
                 <th className="py-3.5 px-6">Store</th>
                 <th className="py-3.5 px-4 text-right">Current Stock</th>
                 <th className="py-3.5 px-4 text-right">Suggested</th>
                 <th className="py-3.5 px-6">Reason</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/60">
+            <tbody className="divide-y divide-slate-700/50">
               {isLoadingPlan &&
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx}>
@@ -372,10 +481,10 @@ export function AllocationPage() {
 
               {!isLoadingPlan &&
                 (plan?.items ?? []).map((item) => (
-                  <tr key={item.allocation_id} className="hover:bg-slate-700/30 transition-colors">
+                  <tr key={item.allocation_id} className="hover:bg-slate-700/35 transition-colors">
                     <td className="py-4 px-6 whitespace-nowrap">
                       <p className="font-medium text-slate-100">{item.store_name}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-400 mt-0.5">
                         {item.store_city} · {item.store_code}
                       </p>
                     </td>
@@ -393,7 +502,7 @@ export function AllocationPage() {
 
               {!isLoadingPlan && (!plan || plan.items.length === 0) && (
                 <tr>
-                  <td colSpan={4} className="py-10 px-6 text-center text-sm text-slate-400">
+                  <td colSpan={4} className="py-12 px-6 text-center text-sm text-slate-400">
                     {plan?.reason === 'no sales history'
                       ? 'No allocation generated: no sales history in the last 28 days.'
                       : 'No allocation rows found for this product.'}

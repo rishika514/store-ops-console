@@ -162,6 +162,8 @@ def _serialize_allocation(row: Allocation) -> dict[str, Any]:
         "product_name": row.product.name,
         "category": row.product.category,
         "unit_price": row.product.unit_price,
+        "unit_cost": row.product.unit_cost,
+        "image_url": row.product.image_url,
         "allocated_qty": row.allocated_qty,
         "on_hand_qty": row.on_hand_qty,
         "reorder_point": row.reorder_point,
@@ -221,6 +223,8 @@ async def _compute_allocation_plan(
                 "category": product.category,
                 "collection": product.collection,
                 "unit_price": product.unit_price,
+                "unit_cost": product.unit_cost,
+                "image_url": product.image_url,
             },
             "items": [],
             "reason": "no sales history",
@@ -269,6 +273,8 @@ async def _compute_allocation_plan(
             "category": product.category,
             "collection": product.collection,
             "unit_price": product.unit_price,
+            "unit_cost": product.unit_cost,
+            "image_url": product.image_url,
         },
         "items": items,
         "reason": None,
@@ -352,6 +358,31 @@ async def get_dashboard(
         ).all()
     )
 
+    cutoff = datetime.now(timezone.utc) - timedelta(days=27)
+    recent_sales = list(
+        (
+            await db.scalars(
+                select(Sale).where(Sale.sold_at >= cutoff).order_by(Sale.sold_at.asc())
+            )
+        ).all()
+    )
+    trend_buckets: dict[str, dict[str, Any]] = {}
+    for offset in range(28):
+        day = (cutoff + timedelta(days=offset)).date()
+        key = day.isoformat()
+        trend_buckets[key] = {
+            "date": day.strftime("%b %d"),
+            "units": 0,
+            "revenue": 0.0,
+        }
+    for sale in recent_sales:
+        key = sale.sold_at.date().isoformat()
+        if key in trend_buckets:
+            trend_buckets[key]["units"] += sale.quantity
+            trend_buckets[key]["revenue"] = round(
+                trend_buckets[key]["revenue"] + sale.revenue, 2
+            )
+
     return {
         "stats": {
             "total_skus": total_skus,
@@ -360,6 +391,7 @@ async def get_dashboard(
             "pending_allocations": pending_allocations,
         },
         "stock_by_store": stock_by_store,
+        "sales_trend": list(trend_buckets.values()),
         "recent_activity": [_serialize_activity(a) for a in activity_rows],
     }
 
@@ -525,6 +557,8 @@ async def list_products(
                 "category": p.category,
                 "collection": p.collection,
                 "unit_price": p.unit_price,
+                "unit_cost": p.unit_cost,
+                "image_url": p.image_url,
                 "total_on_hand": sum(item["on_hand_qty"] for item in store_stock),
                 "total_allocated": sum(item["allocated_qty"] for item in store_stock),
                 "store_stock": store_stock,

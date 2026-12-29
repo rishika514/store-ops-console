@@ -41,10 +41,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-slate-900 border-r border-slate-800 sticky top-0 h-screen">
-        <div className="h-16 px-6 flex items-center border-b border-slate-800">
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-slate-900/95 border-r border-slate-800/80 sticky top-0 h-screen">
+        <div className="h-16 px-6 flex items-center border-b border-slate-800/80">
           <span className="font-display text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">
-            Store Ops Console
+            Koskii Store Ops
           </span>
         </div>
 
@@ -55,10 +55,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap ${
                   isActive
-                    ? 'bg-indigo-500/15 text-indigo-300'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/80'
+                    ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 border border-transparent'
                 }`
               }
             >
@@ -68,7 +68,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-3">
+        <div className="p-4 border-t border-slate-800/80 space-y-3">
           <div className="px-2">
             <p className="text-sm font-medium text-slate-100 truncate">
               {user?.username ?? 'Operator'}
@@ -80,7 +80,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => void logout()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors whitespace-nowrap"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 bg-slate-800 border border-slate-700/60 rounded-xl hover:bg-slate-700 transition-colors whitespace-nowrap"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Log out</span>
@@ -92,14 +92,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/70"
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
           <aside className="relative z-10 w-64 max-w-[80vw] bg-slate-900 border-r border-slate-800 flex flex-col">
             <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800">
               <span className="font-display text-base font-bold tracking-tight text-slate-100">
-                Store Ops Console
+                Koskii Store Ops
               </span>
               <button
                 type="button"
@@ -118,10 +118,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   end={end}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                       isActive
-                        ? 'bg-indigo-500/15 text-indigo-300'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
+                        ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800 border border-transparent'
                     }`
                   }
                 >
@@ -137,7 +137,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   setMobileMenuOpen(false);
                   void logout();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700"
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 bg-slate-800 border border-slate-700/60 rounded-xl hover:bg-slate-700"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 <span>Log out</span>
@@ -148,8 +148,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="relative flex-1 min-w-0 flex flex-col overflow-x-clip">
+        <div
+          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[280px] bg-gradient-to-b from-indigo-500/15 via-indigo-500/5 to-transparent blur-3xl"
+          aria-hidden="true"
+        />
+
+        <header className="sticky top-0 z-30 h-16 bg-slate-900/80 backdrop-blur-xl border-b border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -160,7 +165,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <Menu className="w-5 h-5" />
             </button>
             <span className="text-sm font-medium text-slate-400 hidden sm:inline">
-              Store Ops Console
+              Koskii Store Ops
             </span>
             <span className="text-slate-600 hidden sm:inline" aria-hidden="true">
               /
@@ -177,7 +182,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 bg-slate-800/90 border border-slate-700/60 rounded-xl hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>Log out</span>
@@ -185,7 +190,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-[1400px] w-full mx-auto">
+        <main className="relative z-10 flex-1 px-4 sm:px-6 lg:px-8 py-8 max-w-[1400px] w-full mx-auto">
           {children}
         </main>
       </div>
