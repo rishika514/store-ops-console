@@ -1,0 +1,6 @@
+{
+  "name": "Store Ops Console",
+  "description": "Real-time retail inventory and store allocation console for a fashion brand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, Play } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { ConnectionState } from 'wse-client';
+import { useAuth } from '../context/AuthContext';
+import { useAllocationSocket } from '../hooks/useAllocationSocket';
+import type { AllocationPlan, ProductRecord } from '../types';
+
+function formatConnectionText(state: ConnectionState): string {
+  switch (state) {
+    case ConnectionState.CONNECTED:
+      return 'Live socket connected';
+    case ConnectionState.CONNECTING:
+      return 'Connecting socket';
+    case ConnectionState.RECONNECTING:
+      return 'Reconnecting socket';
+    case ConnectionState.DEGRADED:
+      return 'Degraded connection';
+    case ConnectionState.ERROR:
+      return 'Socket error';
+    default:
+      return 'Socket disconnected';
+  }
+}
+
+export function AllocationPage() {
+  const { authFetch } = useAuth();
+  const { connectionHealth, latestPlanEvent, lastEventAt } = useAllocationSocket();
+
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
+  const [plan, setPlan] = useState<AllocationPlan | null>(null);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [isLoadingPlan, setIsLoadingPlan] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingProducts(true);
+    authFetch('/api/products')
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error('Could not load products.');
+        }
+        return res.json() as Promise<ProductRecord[]>;
+      })
+      .then((data) => {
+        if (!active) {
+          return;
+        }
+        setProducts(data);
+        if (data.length > 0) {
+          setSelectedProductId((prev) => prev ?? data[0].id);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to fetch products.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoadingProducts(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [authFetch]);
+
+  const loadPlan = useCallback(
+    async (productId: number) => {
+      setIsLoadingPlan(true);
+      setError(null);
+      try {
+        const res = await authFetch(`/api/allocation/plan?product_id=${productId}`);
+        if (!res.ok) {
+          throw new Error('Could not load allocation plan.');
+        }
+        const data = (await res.json()) as AllocationPlan;
+        setPlan(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to fetch allocation plan.');
+      } finally {
+        setIsLoadingPlan(false);
+      }
+    },
+    [authFetch],
+  );
+
+  useEffect(() => {
+    if (selectedProductId !== null) {
+      setLiveNotice(null);
+      void loadPlan(selectedProductId);
+    }
+  }, [selectedProductId, loadPlan]);
+
+  // Apply real-time WSE allocation updates arriving on topic "allocation".
+  useEffect(() => {
+    if (!latestPlanEvent || selectedProductId === null) {
+      return;
+    }
+    if (latestPlanEvent.product.id === selectedProductId) {
+      setPlan(latestPlanEvent);
+      const timestamp = new Date(
+        latestPlanEvent.ran_at ?? latestPlanEvent.generated_at,
+      ).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setLiveNotice(
+        `Live allocation update received for ${latestPlanEvent.product.sku} at ${timestamp}.`,
+      );
+    }
+  }, [latestPlanEvent, selectedProductId]);
+
+  async function handleRunAllocation() {
+    if (selectedProductId === null) {
+      return;
+    }
+    setIsRunning(true);
+    setError(null);
+    setLiveNotice(null);
+    try {
+      const res = await authFetch('/api/allocation/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product_id: selectedProductId }),
+      });
+      if (!res.ok) {
+        throw new Error('Allocation run failed.');
+      }
+      const updated = (await res.json()) as AllocationPlan;
+      setPlan(updated);
+      const timestamp = new Date(updated.ran_at ?? updated.generated_at).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setLiveNotice(
+        `Allocation broadcast published to topic "allocation" for ${updated.product.sku} at ${timestamp}.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to run allocation.');
+    } finally {
+      setIsRunning(false);
+    }
+  }
+
+  const chartData = useMemo(() => {
+    if (!plan) {
+      return [];
+    }
+    return plan.items.map((item) => ({
+      store: item.store_city,
+      suggested: item.suggested_qty,
+      current: item.current_stock,
+    }));
+  }, [plan]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-100">
+            Allocation
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            {formatConnectionText(connectionHealth)}
+            <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+            Topic: allocation
+            {lastEventAt && (
+              <>
+                <span className="mx-2 text-slate-600" aria-hidden="true">·</span>
+                <span className="font-mono text-xs tabular-nums">
+                  Last event {new Date(lastEventAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        {/* Product Selector + Run Allocation Button */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
+          <label htmlFor="allocation-product" className="sr-only">
+            Select product
+          </label>
+          <select
+            id="allocation-product"
+            disabled={isLoadingProducts || products.length === 0}
+            value={selectedProductId ?? ''}
+            onChange={(e) => setSelectedProductId(Number(e.target.value))}
+            className="h-10 px-3.5 pr-8 text-sm bg-slate-800 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 min-w-[260px]"
+          >
+            {products.map((product) => (
+              <option key={product.id} value={product.id}>
+                {product.sku} — {product.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            disabled={isRunning || selectedProductId === null}
+            onClick={() => void handleRunAllocation()}
+            className="h-10 inline-flex items-center justify-center gap-2 px-5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            {isRunning ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Running...</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>Run Allocation</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {liveNotice && (
+        <div
+          role="status"
+          className="text-sm text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-xl px-4 py-3"
+        >
+          {liveNotice}
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Horizontal Recharts BarChart */}
+      <section className="bg-slate-800 border border-slate-700/70 rounded-xl p-6">
+        <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-100">
+              Suggested Allocation per Store
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {plan
+                ? plan.total_sales === 0
+                  ? `${plan.product.sku} · ${plan.product.name} · ${plan.reason ?? 'no sales history'}`
+                  : `${plan.product.sku} · ${plan.product.name} · ${plan.total_suggested.toLocaleString()} allocated from ${(plan.total_available_stock ?? 0).toLocaleString()} available stock (${plan.total_sales ?? 0} sales in 28d)`
+                : 'Select a product to inspect replenishment quantities.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="h-[300px] w-full">
+          {chartData.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={chartData}
+                layout="vertical"
+                margin={{ top: 8, right: 24, left: 16, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" horizontal={false} />
+                <XAxis
+                  type="number"
+                  tick={{ fill: '#94A3B8', fontSize: 12 }}
+                  axisLine={{ stroke: '#475569' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="store"
+                  width={92}
+                  tick={{ fill: '#CBD5E1', fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                  contentStyle={{
+                    backgroundColor: '#0F172A',
+                    borderColor: '#334155',
+                    borderRadius: '10px',
+                    color: '#F1F5F9',
+                    fontSize: '12px',
+                  }}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px', color: '#CBD5E1' }}
+                />
+                <Bar
+                  dataKey="suggested"
+                  name="Suggested"
+                  fill="#6366F1"
+                  radius={[0, 6, 6, 0]}
+                  barSize={18}
+                  isAnimationActive={false}
+                />
+                <Bar
+                  dataKey="current"
+                  name="Current Stock"
+                  fill="#64748B"
+                  radius={[0, 6, 6, 0]}
+                  barSize={18}
+                  isAnimationActive={false}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-full flex items-center justify-center text-sm text-slate-400">
+              {isLoadingPlan
+                ? 'Calculating allocation plan...'
+                : plan?.reason === 'no sales history'
+                  ? 'No sales history in the last 28 days for this product.'
+                  : 'No store allocation data available.'}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Allocation Table */}
+      <section className="bg-slate-800 border border-slate-700/70 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-700">
+          <h2 className="text-base font-semibold text-slate-100">
+            Allocation Breakdown
+          </h2>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-700 text-left text-xs font-medium text-slate-400">
+                <th className="py-3.5 px-6">Store</th>
+                <th className="py-3.5 px-4 text-right">Current Stock</th>
+                <th className="py-3.5 px-4 text-right">Suggested</th>
+                <th className="py-3.5 px-6">Reason</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-700/60">
+              {isLoadingPlan &&
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="py-4 px-6">
+                      <div className="h-4 w-36 rounded bg-slate-700/60 animate-pulse" />
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-4 w-12 ml-auto rounded bg-slate-700/50 animate-pulse" />
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-4 w-12 ml-auto rounded bg-slate-700/50 animate-pulse" />
+                    </td>
+                    <td className="py-4 px-6">
+                      <div className="h-4 w-64 rounded bg-slate-700/40 animate-pulse" />
+                    </td>
+                  </tr>
+                ))}
+
+              {!isLoadingPlan &&
+                (plan?.items ?? []).map((item) => (
+                  <tr key={item.allocation_id} className="hover:bg-slate-700/30 transition-colors">
+                    <td className="py-4 px-6 whitespace-nowrap">
+                      <p className="font-medium text-slate-100">{item.store_name}</p>
+                      <p className="text-xs text-slate-400">
+                        {item.store_city} · {item.store_code}
+                      </p>
+                    </td>
+                    <td className="py-4 px-4 text-right font-mono tabular-nums text-slate-200">
+                      {item.current_stock}
+                    </td>
+                    <td className="py-4 px-4 text-right font-mono tabular-nums font-semibold text-indigo-300">
+                      {item.suggested_qty}
+                    </td>
+                    <td className="py-4 px-6 text-slate-400 max-w-md">
+                      {item.reason}
+                    </td>
+                  </tr>
+                ))}
+
+              {!isLoadingPlan && (!plan || plan.items.length === 0) && (
+                <tr>
+                  <td colSpan={4} className="py-10 px-6 text-center text-sm text-slate-400">
+                    {plan?.reason === 'no sales history'
+                      ? 'No allocation generated: no sales history in the last 28 days.'
+                      : 'No allocation rows found for this product.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
